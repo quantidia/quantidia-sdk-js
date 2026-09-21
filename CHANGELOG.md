@@ -7,6 +7,24 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Added
+- `signatureRect` now also accepts an **array** of positions (`{ page, x, y, w?, h? }[]`) in `openSigningWithLogin()` and `openSigning()`. The document is signed once per position with the same signature (same certificate and drawing); with several documents (`docIds`) the same positions apply to each. A single object (or an array of one) keeps working exactly as before.
+- New optional `pageLocation` parameter to open the modal with the "Page location" selector preset: `"place"`, `"all"`, `"last"`, `"penultimate"`, `{ pages: "1,3,5-8" }` or `{ text: "Sign here" }`. Omitting it keeps the current behavior.
+- Exported types `SignatureRectInput` and `PageLocation`.
+
+### Changed
+- `openSigningWithLogin()` now opens the modal **immediately** with the loading indicator and performs the login in parallel, instead of waiting for the login response before showing anything. Closing the modal (✕ / Escape) while the login is in flight rejects the promise with `{status:"cancelled"}` and no iframe is loaded afterwards.
+- `SignatureRect.w` and `SignatureRect.h` are now optional in the type (they already were in the docs; defaults are `150x100`).
+
+### Known limitations
+- Multiple signature positions are not applied for Keystore documents above 40 MB (the large-file endpoint does not support several signatures yet).
+- With HSM, the backend currently applies only the first signature when several are sent in one call.
+- The "Exclude pages" field of "All pages" cannot be preset through `pageLocation`.
+
+---
+
 ## [1.1.6] - 2026-07-03
 
 ### Fixed

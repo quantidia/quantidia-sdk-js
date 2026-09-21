@@ -158,6 +158,53 @@ await SDK.openSigningWithLogin({
 
 Coordinates use the **top-left corner of the page as the origin** (`x` grows right, `y` grows down), in PDF points — the same unit as the page size (e.g. an A4 page is `595 x 842`). `signatureRect` is also accepted by `SDK.openSigning({ pdfUrl, signatureRect })`.
 
+#### Several signatures per document (optional)
+
+`signatureRect` also accepts an **array**. The document is signed once per position, all with the same signature (same certificate and same drawing) — one box per position is shown in the modal. A single object keeps working exactly as before.
+
+```js
+await SDK.openSigningWithLogin({
+  // ...auth params
+  docId: docIds[0],
+  docIds,
+  signatureRect: [
+    { page: 1, x: 100, y: 300 },
+    { page: 2, x: 600, y: 300, w: 200, h: 80 },
+    { page: 3, x: 350, y: 120 },
+  ],
+});
+```
+
+With several documents (`docIds`), the same list of positions is applied to each one.
+
+#### Page location (optional)
+
+`pageLocation` opens the modal with the "Page location" selector already set (the user can still change it). It is optional; when omitted the modal behaves as usual.
+
+```js
+pageLocation: "place"                     // where the user places it (default)
+pageLocation: "all"                       // every page
+pageLocation: "last"                      // last page
+pageLocation: "penultimate"               // the page before the last
+pageLocation: { pages: "1,3,5-8" }        // custom pages
+pageLocation: { text: "Sign here" }       // every page where that text appears
+```
+
+| `pageLocation` | Selector in the modal | Signs on |
+|---|---|---|
+| `"place"` | Where I place it | The page of each `signatureRect` (page `1` if none) |
+| `"all"` | All pages | Every page |
+| `"last"` | Last page | The last page |
+| `"penultimate"` | Last before the end | The page before the last |
+| `{ pages: "1,3,5-8" }` | Custom pages | Pages 1, 3, 5, 6, 7 and 8 (ranges are expanded; duplicates removed) |
+| `{ text: "Sign here" }` | With specific text | Every page that contains that text |
+
+Any option other than `"place"` takes precedence over the `page` of each `signatureRect` (the `x`/`y`/size still apply). With `{ pages }` and several `signatureRect` positions, each position is applied on every listed page.
+
+It can be combined with `signatureRect` (single or array) and is also accepted by `SDK.openSigning`.
+
+> **Known limitations:** several positions are not applied to Keystore documents above 40 MB, and with HSM the backend currently applies only the first signature when several are sent. The "Exclude pages" field of "All pages" cannot be preset.
+
 ---
 
 ## NPM / ES Module
@@ -307,7 +354,14 @@ const result = await openSigningWithLogin({
 
 `openSigningWithLogin` returns a `Promise` that resolves when the user completes signing and rejects if the user cancels or an error occurs.
 
-Both `openSigningWithLogin` and `openSigning` also accept an optional `signatureRect: { page, x, y, w?, h? }` to control where the signature is placed — see [Custom signature position](#custom-signature-position-optional) above.
+The modal opens immediately with a loading indicator while the login request is in flight, and loads the signing UI as soon as the login answers. If the user closes the modal during that time, the promise rejects with `{ status: "cancelled" }`.
+
+Both `openSigningWithLogin` and `openSigning` also accept:
+
+- `signatureRect` — one position `{ page, x, y, w?, h? }` or an array of them (signed once per position, same signature). See [Custom signature position](#custom-signature-position-optional) and [Several signatures per document](#several-signatures-per-document-optional).
+- `pageLocation` — preset for the "Page location" selector (`"place" | "all" | "last" | "penultimate" | { pages } | { text }`). See [Page location](#page-location-optional).
+
+Both are optional and can be combined.
 
 ---
 

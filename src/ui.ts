@@ -1,5 +1,23 @@
 // sdk/src/ui.ts
-export type SignatureRect = { x: number; y: number; w: number; h: number; page: number };
+export type SignatureRect = { x: number; y: number; w?: number; h?: number; page: number };
+
+/** Uno o varios lugares de firma. Con varios, se firma en todos con la misma firma. */
+export type SignatureRectInput = SignatureRect | SignatureRect[];
+
+/**
+ * Selector "Page location" con el que se abre el modal (opcional).
+ * - "place": donde el usuario coloca la firma (default del webapp)
+ * - "all" | "last" | "penultimate"
+ * - { pages: "1,3,5-8" }: páginas personalizadas
+ * - { text: "Sign here" }: en las páginas donde aparezca ese texto
+ */
+export type PageLocation =
+  | "place"
+  | "all"
+  | "last"
+  | "penultimate"
+  | { pages: string }
+  | { text: string };
 
 type OpenSigningWithLoginParams =
   | {
@@ -10,7 +28,8 @@ type OpenSigningWithLoginParams =
     companyId?: string;
     agencyId?: string;
     pdfUrl?: string;
-    signatureRect?: SignatureRect;
+    signatureRect?: SignatureRectInput;
+    pageLocation?: PageLocation;
     authLogin?: never;
     headersOverride?: HeadersOverride;
 
@@ -22,7 +41,8 @@ type OpenSigningWithLoginParams =
     // modo avanzado: mando todo el authLogin + headers
     authLogin: AuthLoginPayload;
     pdfUrl?: string;
-    signatureRect?: SignatureRect;
+    signatureRect?: SignatureRectInput;
+    pageLocation?: PageLocation;
     headersOverride?: HeadersOverride;
     username?: never;
     password?: never;
@@ -1172,6 +1192,34 @@ function openFrame({
 
 }
 
+// Un objeto (o array de 1) viaja como page/x/y/w/h sueltos — igual que
+// siempre. Con 2+ posiciones viaja como `rects` (JSON) y el iframe siembra una
+// caja de firma por posición.
+function applySignatureRects(qs: Record<string, any>, input?: SignatureRectInput) {
+  if (!input) return;
+  const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const list = (Array.isArray(input) ? input : [input]).filter(
+    (r) => r && finite(r.page) && finite(r.x) && finite(r.y)
+  );
+  if (!list.length) return;
+
+  const clean = list.map((r) => ({
+    page: r.page,
+    x: r.x,
+    y: r.y,
+    ...(finite(r.w) ? { w: r.w } : {}),
+    ...(finite(r.h) ? { h: r.h } : {}),
+  }));
+
+  if (clean.length === 1) Object.assign(qs, clean[0]);
+  else qs.rects = JSON.stringify(clean);
+}
+
+function applyPageLocation(qs: Record<string, any>, loc?: PageLocation) {
+  if (!loc) return;
+  qs.pageLocation = typeof loc === "string" ? loc : JSON.stringify(loc);
+}
+
 async function postJSON(url: string, body: any) {
   log("POST", url, body);
 
@@ -1282,9 +1330,8 @@ export async function openSigningWithLogin(params: OpenSigningWithLoginParams) {
   if ("pdfUrl" in params && params.pdfUrl) {
     qs.pdfUrl = params.pdfUrl;
   }
-  if ("signatureRect" in params && params.signatureRect) {
-    Object.assign(qs, params.signatureRect);
-  }
+  if ("signatureRect" in params) applySignatureRects(qs, params.signatureRect);
+  if ("pageLocation" in params) applyPageLocation(qs, params.pageLocation);
 
   if (displayName) qs.un = displayName;
 
@@ -1308,11 +1355,12 @@ export async function openSigningWithLogin(params: OpenSigningWithLoginParams) {
   return result;
 }
 
-export function openSigning(params: { pdfUrl?: string; signatureRect?: SignatureRect }) {
+export function openSigning(params: { pdfUrl?: string; signatureRect?: SignatureRectInput; pageLocation?: PageLocation }) {
   if (!cfg) throw new Error("init() primero");
   const qs: Record<string, any> = {};
   if (params.pdfUrl) qs.pdfUrl = params.pdfUrl;
-  if (params.signatureRect) Object.assign(qs, params.signatureRect);
+  applySignatureRects(qs, params.signatureRect);
+  applyPageLocation(qs, params.pageLocation);
   const p = new Promise((resolve, reject) => (pending = { resolve, reject }));
   openFrame({ path: null, qs });
   return p;
