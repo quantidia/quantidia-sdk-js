@@ -996,14 +996,29 @@ function buildUrl(baseUrl: string, path: string | null, qs: Record<string, any>)
   return url.toString();
 }
 
+type Overlay = ReturnType<typeof overlayUI>;
+
+// Monta el modal (con loader) sin cargar todavía el iframe. Permite mostrar UI
+// al instante mientras se espera, por ejemplo, la respuesta del login.
+function mountOverlay(): Overlay {
+  const ov = overlayUI();
+  loaderEl = ov.loader;
+  overlayEl = ov.bg;
+  showLoader();
+  document.body.appendChild(ov.bg);
+  return ov;
+}
+
 function openFrame({
   path,
   qs,
   initMsg,
+  overlay,
 }: {
   path: string | null;
   qs: Record<string, any>;
   initMsg?: any;
+  overlay?: Overlay;
 }) {
   if (!cfg) throw new Error("init() primero");
   clearSignedDocuments();
@@ -1028,11 +1043,7 @@ function openFrame({
   // ✅ warmup origin (no bloquea)
   warmupOrigin(baseUrl);
 
-  const { bg, f, loader } = overlayUI();
-  loaderEl = loader;
-  showLoader();
-  overlayEl = bg;
-  document.body.appendChild(bg);
+  const { f } = overlay ?? mountOverlay();
 
   // ✅ guardar referencia al iframe actual (para DOC_REQUEST)
   currentIframeWin = f.contentWindow;
@@ -1200,6 +1211,12 @@ export async function openSigningWithLogin(params: OpenSigningWithLoginParams) {
   const origin = cfg.apiBase || new URL(cfg.baseUrl).origin;
   const loginUrl = `${origin}/api/rest/core/auth/login`;
 
+  // ✅ Abrimos el modal YA (con loader) y hacemos el login en paralelo.
+  // `pending` se registra antes del await para que cerrar durante el login
+  // (✕ / Escape) rechace la promesa igual que después.
+  const result = new Promise((resolve, reject) => (pending = { resolve, reject }));
+  const overlay = mountOverlay();
+
   const body: any = {};
 
   // MODO AVANZADO: viene authLogin completo
@@ -1226,6 +1243,9 @@ export async function openSigningWithLogin(params: OpenSigningWithLoginParams) {
     log("login error:", e);
     return null;
   });
+
+  // Si el usuario cerró el modal mientras se esperaba el login, no seguimos.
+  if (overlayEl !== overlay.bg) return result;
 
   const ok = json?.ok || json?.success || json?.data?.success || json?.data?.data?.success;
 
@@ -1274,6 +1294,7 @@ export async function openSigningWithLogin(params: OpenSigningWithLoginParams) {
   openFrame({
     path,
     qs,
+    overlay,
     initMsg: access_token
       ? {
         t: access_token,        // access
@@ -1284,8 +1305,7 @@ export async function openSigningWithLogin(params: OpenSigningWithLoginParams) {
       : undefined,
   });
 
-  const p = new Promise((resolve, reject) => (pending = { resolve, reject }));
-  return p;
+  return result;
 }
 
 export function openSigning(params: { pdfUrl?: string; signatureRect?: SignatureRect }) {
