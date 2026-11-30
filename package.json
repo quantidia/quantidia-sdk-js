@@ -1,7 +1,7 @@
 {
   "name": "@quantidia/sdk",
-  "version": "1.2.1",
-  "description": "Quantidia SDK for digital signature integrations (Fortify, Nexu, cloud signing)",
+  "version": "1.2.3",
+  "description": "Quantidia SDK for digital signature integrations (Fortify, cloud signing)",
   "type": "module",
   "main": "./dist/quantidia-sdk.cjs",
   "module": "./dist/quantidia-sdk.es.js",
@@ -41,7 +41,6 @@
     "signature",
     "trusthub",
     "fortify",
-    "nexu",
     "pades",
     "pkcs11",
     "esignature"

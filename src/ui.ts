@@ -1,8 +1,12 @@
 // sdk/src/ui.ts
 export type SignatureRect = { x: number; y: number; w?: number; h?: number; page: number };
 
-/** Uno o varios lugares de firma. Con varios, se firma en todos con la misma firma. */
-export type SignatureRectInput = SignatureRect | SignatureRect[];
+/**
+ * Signature positions. Preferred form: an array (one entry per signature, all
+ * signed with the same signature). A single object is still accepted.
+ * Optional: without it the user places the signatures on the document first.
+ */
+export type SignatureRectInput = SignatureRect[] | SignatureRect;
 
 /**
  * Selector "Page location" con el que se abre el modal (opcional).
@@ -53,6 +57,7 @@ type OpenSigningWithLoginParams =
     docIds?: string[];
   };
 
+/** @deprecated Nexu is no longer used. Accepted only so existing integrations keep compiling; it is ignored. */
 export type QuantidiaJavaOptions = {
   force?: boolean;
   certificates?: string;
@@ -62,6 +67,9 @@ export type QuantidiaJavaOptions = {
 export type InitOptions = {
   baseUrl: string;
   apiBase?: string;
+  /** Flow id (UUID, provided by Quantidia). Optional: without it, or with an unknown id, the default flow (login + sign) runs. */
+  flow?: string;
+  /** @deprecated Nexu is no longer used: this option is ignored. Remove it from `init()`. */
   quantidiaJava?: QuantidiaJavaOptions;
   view?: "full" | "restricted" | "gateway";
 };
@@ -367,6 +375,9 @@ function buildBaggage(channel: "sdk" | "web", operation: string) {
 
 export function init(opts: InitOptions) {
   cfg = { ...opts };
+  if (opts.quantidiaJava) {
+    console.warn("[Quantidia SDK] `quantidiaJava` is deprecated and ignored (Nexu is no longer used). Remove it from init().");
+  }
   listen();
 
   // ✅ warmup básico de origin (no bloquea)
@@ -756,54 +767,6 @@ async function handleFortifyHttpRequest(ev: MessageEvent) {
   }
 }
 
-async function handleNexuRequest(ev: MessageEvent) {
-  const d = ev.data || {};
-  const kind = d.kind as "cert" | "sign" | undefined;
-
-  try {
-    if (!cfg) throw new Error("SDK no inicializado");
-
-    let res: Response | null = null;
-
-    // 🔹 CASO 1: certificados (compat total)
-    if (!kind || kind === "cert") {
-      const url = cfg.quantidiaJava?.certificates;
-      if (!url) throw new Error("quantidiaJava.certificates no configurado en SDK");
-      res = await fetch(url, { method: "GET", mode: "cors" });
-    }
-
-    // 🔹 CASO 2: firma (nuevo)
-    else if (kind === "sign") {
-      const url = cfg.quantidiaJava?.sign || cfg.quantidiaJava?.certificates;
-      if (!url) throw new Error("quantidiaJava.sign no configurado en SDK");
-
-      res = await fetch(url, {
-        method: "POST",
-        mode: "cors",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify(d.body || {}),
-      });
-    }
-
-    if (!res) throw new Error(`Nexu kind desconocido: ${kind ?? "undefined"}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-    const ct = res.headers.get("content-type") || "";
-    const text = await res.text();
-    const data = ct.includes("application/json") && text ? JSON.parse(text) : text;
-
-    (ev.source as WindowProxy | null)?.postMessage(
-      { source: "trusthub", type: "NEXU_RESPONSE", kind: kind || "cert", data },
-      ev.origin
-    );
-  } catch (e: any) {
-    (ev.source as WindowProxy | null)?.postMessage(
-      { source: "trusthub", type: "NEXU_ERROR", kind: kind || "cert", error: e?.message || String(e) },
-      ev.origin
-    );
-  }
-}
-
 function listen() {
   if ((listen as any)._bound) return;
   (listen as any)._bound = true;
@@ -883,12 +846,6 @@ function listen() {
         ev.origin,
         [buffer]
       );
-      return;
-    }
-
-    // 1) Mensajes desde el iframe pidiendo token USB vía Nexu
-    if (d.source === "trusthub_iframe" && d.type === "NEXU_REQUEST") {
-      handleNexuRequest(ev);
       return;
     }
 
@@ -981,30 +938,6 @@ function listen() {
   });
 }
 
-function usbPolicyAllowed() {
-  try {
-    const allowed = (document as any)?.permissionsPolicy?.allowsFeature?.("usb");
-    if (typeof allowed === "boolean") return allowed;
-  } catch { }
-  return true;
-}
-
-function hidPolicyAllowed() {
-  try {
-    const allowed = (document as any)?.permissionsPolicy?.allowsFeature?.("hid");
-    if (typeof allowed === "boolean") return allowed;
-  } catch { }
-  return true;
-}
-
-function isSecure() {
-  try {
-    return window.isSecureContext === true;
-  } catch {
-    return false;
-  }
-}
-
 function buildUrl(baseUrl: string, path: string | null, qs: Record<string, any>) {
   const url = new URL(baseUrl);
   if (path) url.pathname = path;
@@ -1052,13 +985,15 @@ function openFrame({
 
   const view = cfg.view ?? "full";
   qs.view = qs.view ?? view;
+  // Optional flow id: the web app falls back to the default flow without it.
+  const flow = typeof cfg.flow === "string" ? cfg.flow.trim() : "";
+  if (flow) qs.flow = flow;
   const finalInitMsg = { ...(initMsg || {}), view };
 
   // ✅ guardamos tokens/INIT para reinyectar si el iframe refresca
   storeInitMsg(finalInitMsg);
 
   const { baseUrl } = cfg;
-  const forceNexu = cfg.quantidiaJava?.force;
 
   // ✅ warmup origin (no bloquea)
   warmupOrigin(baseUrl);
@@ -1068,9 +1003,6 @@ function openFrame({
   // ✅ guardar referencia al iframe actual (para DOC_REQUEST)
   currentIframeWin = f.contentWindow;
   currentIframeOrigin = new URL(baseUrl).origin;
-
-  const needNexu = !!forceNexu || !usbPolicyAllowed() || !hidPolicyAllowed() || !isSecure();
-  if (needNexu) qs.forceNexu = "1";
 
   qs.embed = "1";
   qs.parent = location.origin;

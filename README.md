@@ -43,12 +43,7 @@ Add the script tag before your app code. The SDK exposes `window.Quantidia` once
       baseUrl: "https://YOUR_QUANTIDIA_URL/integration",
       apiBase: "https://YOUR_QUANTIDIA_URL",
       view: "full", // "full" | "restricted" | "gateway"
-      flow: "SSO_SIGN",
-      quantidiaJava: {
-        force: false,
-        certificates: "https://localhost:9895/rest/certificates",
-        sign: "https://localhost:9895/rest/sign",
-      },
+      flow: "your-flow-id", // provided by Quantidia (see "Flows")
     });
 
     // SDK is ready
@@ -137,30 +132,9 @@ await SDK.openSigningWithLogin({
 });
 ```
 
-#### Custom signature position (optional)
+#### Signature positions (`signatureRect`, optional)
 
-By default the signature is placed at `x: 200, y: 200` on page `1`, sized `150x100` (PDF points). To control it, pass `signatureRect` alongside the auth params:
-
-```js
-await SDK.openSigningWithLogin({
-  // ...auth params
-  docId: docIds[0],
-  docIds,
-  signatureRect: {
-    page: 2, // 1-based page number
-    x: 100,  // top-left corner, in PDF points
-    y: 300,
-    w: 200,  // optional, box width (default 150)
-    h: 80,   // optional, box height (default 100)
-  },
-});
-```
-
-Coordinates use the **top-left corner of the page as the origin** (`x` grows right, `y` grows down), in PDF points — the same unit as the page size (e.g. an A4 page is `595 x 842`). `signatureRect` is also accepted by `SDK.openSigning({ pdfUrl, signatureRect })`.
-
-#### Several signatures per document (optional)
-
-`signatureRect` also accepts an **array**. The document is signed once per position, all with the same signature (same certificate and same drawing) — one box per position is shown in the modal. A single object keeps working exactly as before.
+`signatureRect` is an **array** of positions, one per signature. The document is signed once per position, all with the same signature (same certificate and same drawing), and one box per position is shown in the modal:
 
 ```js
 await SDK.openSigningWithLogin({
@@ -170,12 +144,25 @@ await SDK.openSigningWithLogin({
   signatureRect: [
     { page: 1, x: 100, y: 300 },
     { page: 2, x: 600, y: 300, w: 200, h: 80 },
-    { page: 3, x: 350, y: 120 },
   ],
 });
 ```
 
-With several documents (`docIds`), the same list of positions is applied to each one.
+Each position:
+
+| Field | Required | Description |
+|---|---|---|
+| `page` | Yes | 1-based page number |
+| `x`, `y` | Yes | Top-left corner of the box, in PDF points |
+| `w`, `h` | No | Box width and height (default `150 x 100`) |
+
+Coordinates use the **top-left corner of the page as the origin** (`x` grows right, `y` grows down), in PDF points — the same unit as the page size (e.g. an A4 page is `595 x 842`). Entries without `page`, `x` and `y` are ignored. With several documents (`docIds`), the same list of positions is applied to each one.
+
+A single object (`signatureRect: { page, x, y }`) is still accepted and works the same as an array of one.
+
+**Without `signatureRect`** (or with no valid position), `openSigningWithLogin` first opens a screen with the documents so the user places the signatures (one box is ready to drag, and more can be added from the floating button), and then continues to the signing modal as usual. Closing the SDK on that screen rejects the promise with `{ status: "cancelled" }`.
+
+`signatureRect` is also accepted by `SDK.openSigning({ pdfUrl, signatureRect })`.
 
 #### Page location (optional)
 
@@ -192,7 +179,7 @@ pageLocation: { text: "Sign here" }       // every page where that text appears
 
 | `pageLocation` | Selector in the modal | Signs on |
 |---|---|---|
-| `"place"` | Where I place it | The page of each `signatureRect` (page `1` if none) |
+| `"place"` | Where I place it | The page of each `signatureRect`, or where the user placed each signature |
 | `"all"` | All pages | Every page |
 | `"last"` | Last page | The last page |
 | `"penultimate"` | Last before the end | The page before the last |
@@ -246,12 +233,7 @@ init({
   baseUrl: "https://YOUR_QUANTIDIA_URL/integration",
   apiBase: "https://YOUR_QUANTIDIA_URL",
   view: "full",        // "full" | "restricted" | "gateway"
-  flow: "SSO_SIGN",   
-  quantidiaJava: {
-    force: false,
-    certificates: "https://localhost:9895/rest/certificates",
-    sign: "https://localhost:9895/rest/sign",
-  },
+  flow: "your-flow-id", // provided by Quantidia (see "Flows")
 });
 ```
 
@@ -260,11 +242,19 @@ init({
 | `baseUrl` | `string` | Yes | Base URL of the signing integration endpoint |
 | `apiBase` | `string` | Yes | Base URL of the API (without path) |
 | `view` | `string` | No | Signing UI view mode (`"full"` default) |
-| `flow` | `string` | No (recommended) | Which SDK flow to run. Currently only `"SSO_SIGN"` (login + sign, today's only flow) exists |
-| `quantidiaJava` | `object` | No | Local Nexu / Quantidia Java configuration |
-| `quantidiaJava.force` | `boolean` | No | Always route signing through the local Java agent |
-| `quantidiaJava.certificates` | `string` | No | Local agent certificates endpoint |
-| `quantidiaJava.sign` | `string` | No | Local agent sign endpoint |
+| `flow` | `string` | No (recommended) | Id (UUID) of the flow to run, provided by Quantidia. See [Flows](#flows). Without it, the login + sign flow runs |
+
+> `quantidiaJava` (local Nexu / Java agent) is no longer used. It is still accepted so existing integrations keep working, but it is ignored and logs a warning: remove it from `init()`.
+
+### Flows
+
+`flow` selects which sequence of screens the SDK runs. Each flow has its own id (a UUID), which Quantidia provides to each integrator.
+
+| Flow | Screens |
+|---|---|
+| Login + sign | Login → place the signatures (only when no `signatureRect` is sent) → sign |
+
+`flow` is optional: without it, or with an id the platform does not know, the login + sign flow runs, exactly as before flows existed. Sending the id you were given is recommended from now on, so new flows can be enabled for your integration without code changes.
 
 ---
 
@@ -358,7 +348,7 @@ The modal opens immediately with a loading indicator while the login request is 
 
 Both `openSigningWithLogin` and `openSigning` also accept:
 
-- `signatureRect` — one position `{ page, x, y, w?, h? }` or an array of them (signed once per position, same signature). See [Custom signature position](#custom-signature-position-optional) and [Several signatures per document](#several-signatures-per-document-optional).
+- `signatureRect` — array of positions `{ page, x, y, w?, h? }` (signed once per position, same signature). Without it, `openSigningWithLogin` lets the user place the signatures first. See [Signature positions](#signature-positions-signaturerect-optional).
 - `pageLocation` — preset for the "Page location" selector (`"place" | "all" | "last" | "penultimate" | { pages } | { text }`). See [Page location](#page-location-optional).
 
 Both are optional and can be combined.

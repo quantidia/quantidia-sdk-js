@@ -10,13 +10,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- `signatureRect` now also accepts an **array** of positions (`{ page, x, y, w?, h? }[]`) in `openSigningWithLogin()` and `openSigning()`. The document is signed once per position with the same signature (same certificate and drawing); with several documents (`docIds`) the same positions apply to each. A single object (or an array of one) keeps working exactly as before.
+- New optional `flow` option in `init()`: the id (UUID) of the flow to run, provided by Quantidia to each integrator. Without it, or with an unknown id, the login + sign flow runs exactly as before.
+- `signatureRect` now accepts an **array** of positions (`{ page, x, y, w?, h? }[]`) in `openSigningWithLogin()` and `openSigning()`. The document is signed once per position with the same signature (same certificate and drawing); with several documents (`docIds`) the same positions apply to each.
+- `signatureRect` is now optional in practice: when it is not sent (or has no valid position), `openSigningWithLogin()` opens a screen to place the signatures on the documents before the signing modal. Closing the SDK on that screen rejects the promise with `{status:"cancelled"}`.
 - New optional `pageLocation` parameter to open the modal with the "Page location" selector preset: `"place"`, `"all"`, `"last"`, `"penultimate"`, `{ pages: "1,3,5-8" }` or `{ text: "Sign here" }`. Omitting it keeps the current behavior.
 - Exported types `SignatureRectInput` and `PageLocation`.
 
 ### Changed
+- `signatureRect` is documented as an array (one entry per signature). A single object is still accepted and works the same as an array of one.
 - `openSigningWithLogin()` now opens the modal **immediately** with the loading indicator and performs the login in parallel, instead of waiting for the login response before showing anything. Closing the modal (✕ / Escape) while the login is in flight rejects the promise with `{status:"cancelled"}` and no iframe is loaded afterwards.
 - `SignatureRect.w` and `SignatureRect.h` are now optional in the type (they already were in the docs; defaults are `150x100`).
+
+### Deprecated
+- `quantidiaJava` option in `init()` (local Nexu / Java agent). It is still accepted so existing integrations keep compiling, but it is ignored and a console warning is logged. Remove it from `init()`.
+
+### Removed
+- Nexu support: the SDK no longer relays `NEXU_REQUEST` messages to the local Java agent nor sends `forceNexu` to the iframe.
 
 ### Known limitations
 - Multiple signature positions are not applied for Keystore documents above 40 MB (the large-file endpoint does not support several signatures yet).
