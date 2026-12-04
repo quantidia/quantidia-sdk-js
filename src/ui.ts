@@ -422,6 +422,11 @@ function ensureLoaderStyles() {
       color: rgba(0,0,0,.75);
       font-weight: 600;
     }
+    /* Modal height: taller on short screens (small laptops, scaled displays) so the document fits */
+    .th-sdk-wrap { height: 80%; }
+    @media (max-height: 860px) {
+      .th-sdk-wrap { height: 94%; }
+    }
   `;
   document.head.appendChild(st);
 }
@@ -441,10 +446,11 @@ function overlayUI() {
   });
 
   const wrap = document.createElement("div");
+  // Height comes from the .th-sdk-wrap rule (ensureLoaderStyles): 80%, or 94% on short screens
+  wrap.className = "th-sdk-wrap";
   css(wrap, {
     position: "relative",
     width: "90%",
-    height: "80%",
     maxWidth: "1000px",
     borderRadius: "12px",
     overflow: "hidden",

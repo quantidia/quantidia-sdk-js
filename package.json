@@ -1,6 +1,6 @@
 {
   "name": "@quantidia/sdk",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Quantidia SDK for digital signature integrations (Fortify, cloud signing)",
   "type": "module",
   "main": "./dist/quantidia-sdk.cjs",

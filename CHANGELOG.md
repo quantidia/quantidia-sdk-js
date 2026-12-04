@@ -20,6 +20,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `signatureRect` is documented as an array (one entry per signature). A single object is still accepted and works the same as an array of one.
 - `openSigningWithLogin()` now opens the modal **immediately** with the loading indicator and performs the login in parallel, instead of waiting for the login response before showing anything. Closing the modal (✕ / Escape) while the login is in flight rejects the promise with `{status:"cancelled"}` and no iframe is loaded afterwards.
 - `SignatureRect.w` and `SignatureRect.h` are now optional in the type (they already were in the docs; defaults are `150x100`).
+- The modal opens taller on short screens (viewport height of 860px or less): 94% of the height instead of 80%, so the document has more room. The width is unchanged. No integration changes needed.
 
 ### Deprecated
 - `quantidiaJava` option in `init()` (local Nexu / Java agent). It is still accepted so existing integrations keep compiling, but it is ignored and a console warning is logged. Remove it from `init()`.
